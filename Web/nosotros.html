@@ -1,0 +1,1289 @@
+<?php
+session_start();
+include("verificar.php");
+include("lib_php/funciones_bd.php");
+
+if($_REQUEST['act']=='A' or $_REQUEST['act']=='M' or $_REQUEST['act']=='C') 
+{
+	//echo $_REQUEST['act'];
+  $querydel = "delete from coproxxi_movcontables where entidad_id='".$_SESSION['entidad_id']."' and movestado=0";
+  $resultdel = $db->ejecutar($querydel);
+
+  $querydel = "delete from coproxxi_movcontablesdet where entidad_id='".$_SESSION['entidad_id']."' and movestado=0";
+  $resultdel = $db->ejecutar($querydel);
+}
+
+$act=$_REQUEST['act'];
+
+function fecha_es3($mes,$ano)
+{
+	$meses=array('01'=>'Ene','02'=>'Feb','03'=>'Mar','04'=>'Abr','05'=>'Mayo','06'=>'Jun','07'=>'Jul','08'=>'Ago','09'=>'Sept','10'=>'Oct','11'=>'Nov','12'=>'Dic');
+	return $meses[$mes]."/".$ano;
+}	
+?>
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd"> 
+<html> 
+<head>
+
+	<title>::Movimientos Cuentas por Pagar::</title>
+	<meta http-equiv="Content-Type" content="text/html; charset=iso-8859-1">
+	<link rel="shortcut icon" href="favicon.ico">
+
+	<script type="text/javascript" src="jquery2.js"></script>
+	<script type="text/javascript" src="browser.js"></script>
+	<script type="text/javascript" src="ajaxCuentasP.js"></script>
+	<script type='text/javascript' src='jquery.autocompleteBenf.js'></script>
+	<script type="text/javascript" language="javascript" >
+		
+	document.onkeydown = function(e)
+	{
+		tecla = (document.all) ? e.keyCode : e.which;
+		if(tecla=='116')
+		{ 
+			alert('Al Actualizar el navegador perdera la informacion ingresada.');
+			window.location.href='movimientosCP.php?docc_codi='+$("#docc_codi").val();
+			return false;
+		}
+	}
+	</script>
+
+	<style>
+		#datosCXP {
+			display: contents;
+		}
+		@media (max-width: 768px) {
+			#datosCXP {
+				display: flex;
+			}
+		}
+	</style>
+
+</head>
+
+<body onload="document.movimientos.dia.select(); /*botonAtras();*/">
+
+	<div style="position:fixed; height:100%; width:100%; z-index:2; filter:alpha(opacity=10); -moz-opacity:10; opacity:0.35; background-color:#E6E6E6; text-align:center; display:none;" id="ocultarMenu">
+	</div>
+
+    <?php require("menuppal.php") ?>
+
+    <div class="container marco-deco">
+
+     	<h1 class="titulo-deco">Movimientos cuentas por pagar</h1>
+
+   	 	<?php
+		//echo $act;
+		if($_REQUEST["docc_codi"]=='REO')
+		{
+			$_REQUEST["docc_codi"]='RE';
+		}
+
+	 	if(($act=='A' or $act=='M' or $act=='C') and $_REQUEST["docc_codi"]!='') 
+	 	{
+
+			$queryper = "select percontable from coproxxi_periodo where entidad_id=".$_SESSION["entidad_id"]." and perestado =1 and pertipo='e'";
+			//echo "queryin: ".$queryper;
+			$resultper  = $db->ejecutar($queryper);
+			$rowper     = $db->fetch_object($resultper);				
+			if ($rowper->percontable == "")
+			{
+				echo "<div class='alert alert-danger text-center mx-auto w-25'>
+					No se pueden realizar movimientos. No hay periodo abierto para esta Entidad
+				</div>";
+			}
+			else 
+			{
+				$sqlfac2="SELECT * FROM coproxxi_documentos WHERE entidad_id='".$_SESSION['entidad_id']."' and docc_codi='".$_REQUEST["docc_codi"]."' and (flag!='0' and flag!='TRUE')";
+				//echo $sqlfac2;
+				$resultinfac2 = $db->ejecutar($sqlfac2);
+				$numfac2=$db->num_rows($resultinfac2);
+				$filaDocc=$db->fetch_array($resultinfac2);
+
+				//echo $numfac2.'//'.$filaDocc['docc_tipodoc'];			  
+				if($numfac2!=0 and $filaDocc['docc_tipodoc']=='1')
+				{
+				  	$sql="SELECT * FROM coproxxi_impresionrc WHERE entidad_id='".$_SESSION['entidad_id']."' and tipo_doc='".$_REQUEST["docc_codi"]."' and impresionRC_estado!=''";
+					$result=$db->ejecutar($sql);
+					$numI=$db->num_rows($result);
+					//echo $numI;
+					if($numI!=0)
+					{
+						//Verificar Parametrización en Cuentas Por Pagar
+						/*if($_REQUEST['docc_codi']=='CP' or $_REQUEST['docc_codi']=='DE' or $_REQUEST['docc_codi']=='DS' or $_REQUEST['docc_codi']=='ADS')
+						{
+							$formaPPa="formaPago='11'";
+						}
+						else if($_REQUEST['docc_codi']=='RE')
+						{
+							$formaPPa="formaPago='12'";
+						}
+						else
+						{
+							$formaPPa="formaPago='15'";	
+						}*/
+
+						$formaPPa="formaPago='11'";
+
+						$sqlPCP="SELECT cuentaConta_codigo FROM coproxxi_contaautomatica WHERE entidad_id='".$_SESSION['entidad_id']."' and ".$formaPPa."";
+						$resultPCP=$db->ejecutar($sqlPCP);
+						$numPCP=$db->num_rows($resultPCP);
+						if($numPCP!='0')
+						{
+						//Fin Verificar Parametrización en Cuentas Por Pagar
+
+			            	$errorP=0;
+							$mes=substr($rowper->percontable,0,2);
+							$ano=substr($rowper->percontable,2,4);
+
+							if($act=='M' or $act=='C')
+							{
+								//Seleccionar Descripcion y Fecha del Documento
+								$sqlCDA="SELECT movdesc, movfecha FROM coproxxi_movcontables WHERE entidad_id='".$_SESSION['entidad_id']."' and movtipodoc='".$_REQUEST['docc_codi']."' and movdoc='".$_REQUEST['nodoc']."' and movestado='1'";
+								//echo $sqlCDA;
+								$resultCDA=$db->ejecutar($sqlCDA);
+								$filaCDA=$db->fetch_array($resultCDA);
+								if($act=='M')
+								{
+									$fechaDoc=explode('-', $filaCDA['movfecha']);
+									$diaD=explode(' ', $fechaDoc[2]);
+									$dia=$diaD[0];
+									$mesA=$fechaDoc[1];
+									$anoA=$fechaDoc[0];
+									$descripcion=$filaCDA['movdesc'];
+									//Fin Seleccionar Fecha del Documento
+
+									if($mes.$ano!=$mesA.$anoA)
+									{
+										$errorP=1;
+									}
+								}
+								if($act=='C')
+								{
+									$sqlFP="SELECT cuenta_id FROM coproxxi_detallereciboca WHERE entidad_id=".$_SESSION["entidad_id"]." and recibo_id='".$_REQUEST["nodoc"]."' and tipo_reciboca='".$_REQUEST["docc_codi"]."'";					
+									$resultFP=$db->ejecutar($sqlFP);
+									$numFP=$db->num_rows($resultFP);
+									if($numFP!='0')
+									{
+										$filaFP=$db->fetch_array($resultFP);
+										$beneficiario=$filaFP['cuenta_id'];
+									}
+
+									$descripcion=$filaCDA['movdesc'];
+								}
+							}									
+
+							if($errorP==0)
+							{
+								if($act=='A')
+								{
+								?>
+									<div class="subtitulo">Adicionar</div>
+								<?php
+								}
+								//Datos en Modificación, Mod. 08/07/2022
+								else if($act=='M')
+								{
+									$maxdoc=$_REQUEST['nodoc'];
+									?>
+									<div class="subtitulo">Modificar</div>
+									<?php						
+									//Información del Documento
+									$sqlFP="SELECT fecha_recibo, fecha_pago, cuenta_id, no_cheque FROM coproxxi_detallereciboca WHERE entidad_id=".$_SESSION["entidad_id"]." and recibo_id='".$_REQUEST["nodoc"]."' and tipo_reciboca='".$_REQUEST["docc_codi"]."'";			
+									//echo $sqlFP;			
+									$resultFP=$db->ejecutar($sqlFP);
+									$numFP=$db->num_rows($resultFP);
+									if($numFP!='0')
+									{
+										$filaFP=$db->fetch_array($resultFP);
+										if($filaFP['fecha_recibo']!='0000-00-00')
+										{
+											$fechaF=explode('-',$filaFP['fecha_recibo']);
+											$fechaF=$fechaF[2].'/'.$fechaF[1].'/'.$fechaF[0];
+										}
+										//echo $fechaF;
+										if($filaFP['fecha_pago']!='0000-00-00')
+										{
+											$fechaV=explode('-',$filaFP['fecha_pago']);
+											$fechaV=$fechaV[2].'/'.$fechaV[1].'/'.$fechaV[0];
+										}
+
+										$beneficiario=$filaFP['cuenta_id'];
+										
+										if($filaFP['no_cheque']!='0')
+										{
+											$factura=$filaFP['no_cheque'];
+										}
+									}			
+									//Fin Información del Documento
+
+									//Verificar Documento de Cancelación
+									$sqlDCCXP="SELECT movfecha FROM coproxxi_movcontablesdet WHERE entidad_id='".$_SESSION['entidad_id']."' and movestado='1' and movanticiporecibido='3' and movaplicado='".$_REQUEST['docc_codi']."-".$_REQUEST['nodoc']."' ORDER BY movfecha LIMIT 1";
+									$resultDCCXP=$db->ejecutar($sqlDCCXP);
+									$numDCCXP=$db->num_rows($resultDCCXP);
+									if($numDCCXP!='0')
+									{
+										$filaDCCXP=$db->fetch_array($resultDCCXP);
+										$afechaC=explode(' ', $filaDCCXP['movfecha']);
+										$cfecha=$afechaC[0];
+										?>
+				                        	<input type="hidden" name="fecCan" id="fecCan" value="<?php echo $cfecha?>">
+				                        <?php
+									}
+									//Fin Verificar Documento de Cancelación
+								}
+								//Fin Datos en Modificación, Mod. 08/07/2022
+								else
+								{
+								?>
+									<div class="subtitulo">Copiar</div>
+								<?php
+								}
+					    		?>
+					            <div class="text-right text-danger pb-1 pe-5">
+    Periodo en Proceso: <?php echo str_pad($mes, 2, "0", STR_PAD_LEFT) . '-' . $ano; ?>
+</div>								<form name="movimientos" id="movimientos" method="post">
+
+						        	<input type="hidden" name="act" id="act" value="<?php echo $_REQUEST['act'] ?>">
+
+						        	<div class="row d-flex align-items-center rounded border shadow-sm bg-light px-0 px-md-4 py-4">
+			                			<label class="col-12 col-md-1 col-form-label fw-semibold">Documento</label>
+			                			<div class="col-12 col-md-3 fw-semibold">
+						                    <?php
+						                    $sqlCiu = "SELECT * FROM coproxxi_documentos where entidad_id=".$_SESSION["entidad_id"]." and docc_tipodoc=1 and docc_codi='".$_REQUEST["docc_codi"]."' ORDER BY docc_desc";			
+						                    $resultCiu = $db->ejecutar($sqlCiu);
+						                    //echo "sql".$sqlCiu;
+											$rowCiu = $db->fetch_object($resultCiu);
+											if($_REQUEST["docc_codi"]!='ADS')
+											{
+												echo $_REQUEST["docc_codi"].'  '.$rowCiu->docc_desc;
+											}
+											else
+											{
+												echo 'AJUSTE CREDITO DOC. SOPORTE';
+											}
+
+											if($_REQUEST['docc_codi']=='RE')
+											{
+												if($_REQUEST['tipoR']=='' or $_REQUEST['tipoR']=='1')
+												{
+													if($act=='A' or ($act=='M' and $fechaF!=''))
+													{
+														echo ' CAJA MENOR';
+													}
+													else
+													{
+														echo ' OTRO';		
+													}
+												}
+												if($_REQUEST['tipoR']=='2')
+												{
+													echo ' OTRO';
+												}
+
+											}
+
+											if($act!='M')
+											{							
+												$maxdoc=$rowCiu->docc_nume+1;						
+											}
+											if($act=='C')
+											{
+											?>
+												<input name="nodocA" type="hidden" id="nodocA" value="<?php echo $_REQUEST['nodoc'] ?>">
+												<?php
+												//Seleccionar Cuenta por Pagar
+												$sqlCXP="SELECT movcuenta FROM coproxxi_movcontablesdet WHERE  entidad_id=".$_SESSION["entidad_id"]." and movdoc='".$_REQUEST['nodoc']."' and movtipodoc='".$_REQUEST['docc_codi']."' and movanticiporecibido='2'";
+												//echo $sqlCXP;
+					 							$resultCXP=$db->ejecutar($sqlCXP);
+					 							$filaCXP=$db->fetch_array($resultCXP);
+												//Fin Seleccionar Cuenta por Pagar
+					 							?>
+					 							<input type="hidden" name="CXPC" id="CXPC" value="<?php echo $filaCXP['movcuenta'] ?>">
+				 							<?php
+											}
+						                    ?>
+					                    </div>
+			                    		<input type="hidden" name="docc_codi" id="docc_codi" value="<?php echo $_REQUEST["docc_codi"] ?>" id="docc_codi">
+							      		<input type="hidden" name="nodoc" id="nodoc" value="<?php echo $maxdoc ?>">	  
+							      		<label class="col-12 col-md-1 col-form-label fw-semibold">Numero</label>
+							        	<div class="col-12 col-md-1"><?php echo $maxdoc ?></div>
+							        	<label class="col-12 offset-md-2 col-md-1 col-form-label fw-semibold">Fecha</label>
+							        	<div class="col-12 col-md-3 d-flex align-items-center">
+						                    <label>Dia</label>
+						                    <?php
+						                    if($act!='M')
+						                    {			
+												$fecha=$ano.'-'.$mes;
+												//echo $fecha;
+												$sqlMov="SELECT * from coproxxi_movcontables where entidad_id=".$_SESSION["entidad_id"]." and movtipodoc='".$_REQUEST["docc_codi"]."' and DATE_FORMAT(movfecha,'%Y-%m')='".$fecha."' and (movestado='1') ORDER BY movdoc DESC LIMIT 1";
+												//echo $sqlMov;
+												$resultMov=$db->ejecutar($sqlMov);
+												$numMov=$db->num_rows($resultMov);
+												$filaMov=$db->fetch_array($resultMov);
+												$fecha2=explode(' ',$filaMov['movfecha']);
+												$fecha=explode('-',$fecha2[0]);
+												//echo $numMov;
+
+												//Verificamos que mes y a�o del sistema sean iguales a Periodo en Proceso
+												if($mes==date('m') and $ano==date('Y'))
+												{
+													$mesA=$mes;
+													$anoA=$ano;
+													$dia=date('d');
+												}
+												//Verificamos ultimo Doc del mes en proceso
+												elseif($numMov==1 and $ano=$fecha[0] and $mes=$fecha[1])
+												{								
+													$mesA=$mes;
+													$anoA=$ano;
+													$dia=$fecha[2];
+												}
+												//Sacamos primer d�a del mes en proceso
+												else
+												{
+													$mesA=$mes;
+													$anoA=$ano;
+													//$dia=date("d",(mktime(0,0,0,$mes+1,1,$ano)-1));
+													$dia='01';
+												}		
+											}
+											?>
+						                    <input name="dia" type="text" id="dia" class="form-control px-1 px-md-2 mx-1" value="<?php 
+											if($_REQUEST['dia']=='')
+											{
+												echo $dia;
+											}
+											elseif($_REQUEST['dia']==$dia)
+											{
+												echo $dia;
+											}
+											else
+											{
+												echo $_REQUEST['dia'];
+											}
+											?>" maxlength="2" onKeyPress="return soloNumeros(event, this)" autocomplete="off">
+											<?php
+											if($act!='M')
+											{
+											?>		
+							                  	<input name="mes" id="mes" type="hidden" value="<?php echo $mesA ?>">
+							                    <input name="ano" id="ano" type="hidden" value="<?php echo $anoA ?>" onKeyPress="return tabular(event,this)">					
+												<label class="mx-3">Mes</label>
+												<?php echo $mesA ?>
+												<label class="mx-3">Año</label>
+												<?php echo $anoA;
+						              	  	}
+						              	  	else
+						              	  	{
+						                  	?>
+						                  		<input name="mes" id="mes" type="text" class="form-control mx-1" value="<?php echo $mesA?>" maxlength="2" onKeyPress="return tabular(event,this)">
+						                  		<input name="ano" id="ano" type="text" class="form-control mx-1" value="<?php echo $anoA ?>" maxlength="4" onKeyPress="return tabular(event,this)">
+						                  	<?php
+						              	  	}
+					              	  		?>
+					              	  	</div>
+                                    </div>
+                                    <?php
+						            /*
+						            <div style="width:100%; left:0px; position:relative; border:0px;" align="center" class="cuerpo">
+						            	<div id="verniif" style="text-align:left; display:none;">
+						              	<!--<div style="display:inline-table; width:115px;">
+						                  	Norma Contable
+						                  </div>
+						                  <div style="display:inline-table">
+						                      Dec 2650<input type="radio" name="norma" id="norma" value="0"/>
+						                      NIIF<input type="radio" name="norma" id="norma" value="2"/>
+						                      Ambos<input type="radio" name="norma" value="3" id="norma" checked="checked"/>
+						                  </div>
+						              </div>
+						            </div>
+						            */
+
+						            //Seleccionar Norma
+							       	$sqlPT="SELECT percontable FROM coproxxi_periodo WHERE entidad_id='".$_SESSION['entidad_id']."' and pertipo='pt'";
+							       	$resultPT=$db->ejecutar($sqlPT);
+							       	$numPT=$db->num_rows($resultPT);
+							       	if($numPT!=0)
+							       	{
+						          	?>
+							          	<input type="radio" name="norma" value="2" id="norma" checked="checked" style="display:none">
+						          	<?php
+							       	}
+							       	else
+							       	{
+					          		?>
+							          	<input type="radio" name="norma" value="0" id="norma" checked="checked" style="display:none">
+						          	<?php 		          
+							       	}
+						       	   	//Fin Seleccionar Norma
+
+									if($_REQUEST['docc_codi']=='CP' or $_REQUEST['docc_codi']=='DE' or $_REQUEST['docc_codi']=='DS' or $_REQUEST['docc_codi']=='ADS')
+									{
+									?>
+		              				<div class="row mt-3">
+    <div class="col-12 col-md-2 col-form-label fw-semibold">Beneficiario</div>
+    <div class="col-12 col-md-4">
+        <div class="d-flex flex-row align-items-center">
+            <input type="text" name="beneficiario" id="beneficiario" 
+                   class="form-control" autocomplete="off" 
+                   onKeyUp="consultarBeneficiario()" 
+                   onKeyPress="return tabular(event,this)" 
+                   value="<?php echo $beneficiario ?>">
+            
+            <i type="button" class="bi bi-plus-circle text-primary fs-5 mx-3" 
+               onclick="agregarBeneficiario()" title="Adicionar Beneficiario"></i>
+            
+            <input name="elBen" id="elBen" type="text" 
+                   style="width:0; height:0; background-color:transparent; border:0" 
+                   class="cajas" onKeyPress="return tabular(event,this)">
+        </div>
+        <!-- Contenedor para resultados -->
+        <div id="resultadoBeneficiario" class="mt-2"></div>
+    </div>
+</div>
+
+<!-- Campos ocultos para guardar ID y NIT -->
+<input type="hidden" id="idBeneficiario" name="idBeneficiario" value="">
+<input type="hidden" id="documentoBeneficiario" name="documentoBeneficiario" value="">
+							            <?php
+							            if($_REQUEST['docc_codi']!='LG')
+							            {
+							            ?>
+							            	<div class="row mt-3">
+									            <label class="col-12 col-md-2 col-form-label fw-semibold">N. Factura</label>
+									            <div class="col-12 col-md-2">
+									            	<input type="text" name="nfactura" id="nfactura" maxlength="10" class="form-control" style="text-align:right" onKeyPress="return tabular(event,this)" value="<?php echo $factura ?>" autocomplete="off">
+									            </div>
+									            <label class="col-12 col-md-2 col-form-label fw-semibold">Fec. Factura</label>
+									            <div class="col-12 col-md-2 d-flex align-items-center">
+									            	<input type="text" name="fecha" id="fecha" maxlength="10" class="form-control" onKeyPress="return tabular(event,this)" onKeyUp="this.value=formatDate(this.value)" value="<?php echo $fechaF ?>" autocomplete="off" onBlur="fechaV()" placeholder="DD/MM/AAAA">
+									            </div>
+									            <label class="col-12 col-md-2 col-form-label fw-semibold">Fec. Vencimiento</label>
+									            <div class="col-12 col-md-2 d-flex align-items-center">
+								                  	<input type="text" name="fechav" id="fechav" maxlength="10" class="form-control" onKeyPress="return tabular(event,this)" onKeyUp="this.value=formatDate(this.value)" value="<?php echo $fechaV ?>" autocomplete="off" onBlur="return valFecF()" placeholder="DD/MM/AAAA">
+								            	</div>
+								            </div>
+							            <?php
+							        	}
+		          					}
+
+							        //echo $_REQUEST['tipoR'].' / '.$fechaF.'YA';
+							        if($act=='A' and $_REQUEST['docc_codi']=='RE' and ($_REQUEST['tipoR']=='' or $_REQUEST['tipoR']=='1') or ($act=='M' and $_REQUEST['docc_codi']=='RE' and $fechaF!='0000-00-00' and $fechaF!=''))
+							        {
+						        	?>
+						        		<div class="row mt-3">
+								            <label class="col-12 col-md-2 col-form-label fw-semibold">Periodo</label>
+						                	<label class="col-12 col-md-1 col-form-label">Fecha Inicial</label>
+						                	<div class="col-12 col-md-2">
+						                    	<input type="text" name="fecha" id="fecha" class="form-control" maxlength="10" onKeyPress="return tabular(event,this)" onKeyUp="this.value=formatDate(this.value)" value="<?php echo $fechaF ?>" autocomplete="off" onBlur="fechaV()" placeholder="DD/MM/AAAA">
+						                    </div>
+						                    <label class="col-12 col-md-1 col-form-label">Fecha Final</label>
+						                    <div class="col-12 col-md-2">
+						                    	<input type="text" name="fechav" id="fechav" class="form-control" maxlength="10" onKeyPress="return tabular(event,this)" onKeyUp="this.value=formatDate(this.value)" value="<?php echo $fechaV ?>" autocomplete="off" onBlur="return valFecF()" placeholder="DD/MM/AAAA">
+						                    </div>
+						                	<label class="col-12 col-md-2 col-form-label">Valor del Fondo</label>
+						                	<div class="col-12 col-md-2">
+							                	<?php
+							                	if($act=='A')
+							                	{
+							                		$recibo='';
+							                	}
+							                	else
+							                	{
+							                		$recibo=' and recibo_id='.$maxdoc;
+							                	}
+												//Seleccionar Valor del Fondo, Mod. 01/06/2017
+												$sqlVF="SELECT valor_consignacion FROM coproxxi_detallereciboca WHERE entidad_id='".$_SESSION['entidad_id']."' and tipo_reciboca='RE' and valor_consignacion!='0.00' and estado_recibo='1' ".$recibo." ORDER BY recibo_id DESC";
+												$resultVF=$db->ejecutar($sqlVF);
+												$filaVF=$db->fetch_array($resultVF);
+												//Fin Seleccionar Valor del Fondo, Mod. 01/06/2017
+												?>
+							                    <input type="text" name="valorfondo" id="valorfondo" class="form-control" maxlength="10" onkeypress="return soloNumeros2(event,this)" value="<?php echo $filaVF['valor_consignacion'] ?>" autocomplete="off" style="text-align:right">
+					                		</div>
+						                </div>
+						        	<?php
+							        }
+
+									if(/*$_REQUEST['docc_codi']!='RE' and */$_REQUEST['docc_codi']!='')
+									{
+									?>      
+										<div class="row mt-3">
+                           					<label class="col-12 col-md-2 col-form-label fw-semibold">Concepto</label>
+                       						<div class="col-12 col-md-4">
+					                  			<input type="text" name="concepto" id="concepto" class="form-control" autocomplete="off" onKeyPress="return tabular(event,this)" maxlength="90" value="<?php echo $descripcion ?>">					
+					                  		</div>
+					                  	</div>
+							        <?php
+									}
+									else if($_REQUEST['docc_codi']!='RE' and $_REQUEST['docc_codi']!='LG')
+									{
+									?>
+							            <input type="text" name="descripcion" id="descripcion" class="cajas" value="<?php echo $descripcion;?> N. <?php echo $factura ?>" autocomplete="off" onKeyPress="return tabular(event,this)">
+						            <?php
+									}
+
+						            if(($_REQUEST['docc_codi']=='RE' or $_REQUEST['docc_codi']=='LG') and $_REQUEST['tipoR']!='3')
+								    {
+								  	?>
+								  		<div class="row mt-3">
+								            <label class="col-12 col-md-2 col-form-label fw-semibold">Fec. del Pago</label>
+											<div class="col-12 col-md-4">
+							                  	<input name="fechaRE" id="fechaRE" type="text" maxlength="10" class="form-control" onKeyPress="return tabular(event,this)" onKeyUp="this.value=formatDate(this.value)" value="<?php echo $_REQUEST['fechaRE'] ?>" onBlur="return fecPago()" autocomplete="off" placeholder="DD/MM/AAAA">
+									        </div>
+							            </div>
+							            <div class="row mt-3">
+									        <label class="col-12 col-md-2 col-form-label fw-semibold">No. Factura</label>
+									        <div class="col-12 col-md-4">
+							                    <input name="nfactura" id="nfactura" type="text" maxlength="10" class="form-control" style="text-align:right" onKeyPress="return tabular(event,this)" autocomplete="off">
+							                </div>
+					                    </div>
+						          	<?php
+									}
+
+						            if($_REQUEST['docc_codi']!='CP' and $_REQUEST['docc_codi']!='DE' and $_REQUEST['docc_codi']!='DS' and $_REQUEST['docc_codi']!='ADS' and $_REQUEST['tipoR']!='3')
+								  	{	
+								  	?>
+								  		<div class="row mt-3">
+									        <label class="col-12 col-md-2 col-form-label fw-semibold">Descripción</label>
+									        <div class="col-12 col-md-4">
+							                	<input type="text" name="descrip" id="descrip" class="form-control" value="<?php if($_REQUEST['descrip']==''){if($_REQUEST['valor']!=''){echo $_REQUEST['descripcion'];}}else{echo $_REQUEST['descrip'];} ?>" autocomplete="off" onKeyPress="return tabular(event,this)" maxlength="90">
+							             	</div>
+					                	</div>
+						            <?php
+								  	}
+								  	else
+								  	{
+								  	?>
+									  	<input type="hidden" name="tercero" id="tercero" autocomplete="off" onKeyPress="return tabular(event,this)">
+								        <input type="hidden" name="descrip" id="descrip" autocomplete="off" onKeyPress="return tabular(event,this)">
+								  	<?php
+								  	}
+
+						            //$period='01'.$ano;
+								    //$period2='12'.$ano;
+
+								    //Seleccionar Periodo Presupuestal relacionado, Mod. 15/03/2024
+								    /*$sqlPP="SELECT percontable, percontable2 FROM coproxxi_periodo WHERE entidad_id='".$_SESSION['entidad_id']."' and pertipo='p' and (percontable LIKE '%".$ano."' or percontable2 LIKE '%".$ano."') and perestado='1'";
+									$resultPP=$db->ejecutar($sqlPP);
+									$filaPP=$db->fetch_array($resultPP);
+									$period=$filaPP['percontable'];
+								    $period2=$filaPP['percontable2'];*/			    
+									//Fin Seleccionar Periodo Presupuestal relacionado, Mod. 15/03/2024
+								    
+								    //Seleccionar Plan Presupuestal
+								    $sqlPP="SELECT plan_id, plan_descripcion, plan_categoria, plan_periodo1, plan_periodo2 FROM coproxxi_planpresupuestal WHERE entidad_id='".$_SESSION['entidad_id']."' and plan_tipo='E' and plan_tipoP='1' and plan_estado='1' and plan_categoria!='3'";
+								    $resultPP=$db->ejecutar($sqlPP);
+								    $existePP=0;
+								    while($filaPP=$db->fetch_array($resultPP))
+								    {
+								    	$mes1=substr($filaPP['plan_periodo1'], 0, 2);
+								    	$ano1=substr($filaPP['plan_periodo1'], 2, 5);
+
+								    	$mes2=substr($filaPP['plan_periodo2'], 0, 2);
+								    	$ano2=substr($filaPP['plan_periodo2'], 2, 5);
+
+								    	if($anoA.'-'.$mesA.'-01'>= $ano1.'-'.$mes1.'-01' and $anoA.'-'.$mesA.'-31'<=$ano2.'-'.$mes2.'-31')
+								    	{
+								    		//echo $filaPP['plan_descripcion'].' / '.$ano1.'-'.$mes1.'-01 / '.' / '.$ano2.'-'.$mes2.'-31 / '.'<br>';
+								    		$existePP++;
+								    	}
+								    }
+								    //Fin Seleccionar Plan Presupuestal 
+								    ?>                  
+								    <div class="row mt-3">
+					          			<div class="col-12 col-md-2 col-form-label fw-semibold">Contabilización</div>
+					                  	<?php
+					                  	//Verificar Presupuesto
+										/*$sqlPR1="SELECT coproxxi_planpresupuestal.plan_id FROM coproxxi_planpresupuestal, coproxxi_relacioncp WHERE coproxxi_planpresupuestal.entidad_id='".$_SESSION['entidad_id']."' and coproxxi_relacioncp.entidad_id=coproxxi_planpresupuestal.entidad_id and coproxxi_relacioncp.plan_id=coproxxi_planpresupuestal.plan_id and (plan_periodo1>='".$period."' and plan_periodo2<='".$period2."') and plan_tipo='E' and plan_tipoP='1' and plan_estado='1' and plan_categoria='2'";
+										//echo $sqlPR1;
+										$resultPR1=$db->ejecutar($sqlPR1);
+										$numPR1=$db->num_rows($resultPR1);*/					
+										if(/*$numPR1!='' and $numPR1!='0'*/ $existePP!='0')
+										{
+										?>
+											<div class="col-12 col-md-4">
+												<div class="form-check form-check-inline">
+							                      	<input type="radio" name="contab" value="1" checked="checked" onClick="cont(value, 1)" class="form-check-input">
+							                      	<label class="form-check-label">Rubro Presupuestal</label>
+							                    </div>
+						                  		<div class="form-check form-check-inline">
+							                  		<input type="radio" name="contab" value="2" onClick="cont(value, 1)" class="form-check-input">
+							                  		<label class="form-check-label">Cuenta contable</label>
+							                 	</div>
+							                </div>
+					                	<?php
+										}
+										else
+										{
+										?>
+					                    	<div class="col-12 col-md-4" id="cuentaCont">
+					                    		<div class="d-flex align-items-center">
+						                    		<input name="cuenta" type="text" class="form-control" id="cuenta" autocomplete="off" onKeyPress="return tabular(event, this)">
+						                    		<i type="button" class="bi bi-plus-circle text-primary fs-5 mx-3" onclick="agregarCuenta()" title="Adicionar Cuenta"></i>
+						                    		<input name="cuentah" type="text" style="width:0px; background-color:transparent; border:0;" class="cajas" id="cuentah" onKeyPress="return tabular(event, this)">
+						                    		<input name="laCuen" id="laCuen" type="text" style="width:0; height:0; background-color:transparent; border:0" class="cajas" onKeyPress="return tabular(event,this)">
+					                    		</div>
+					                    	</div>
+				                    		<div class="col-12 col-md-6 row" id="saldoC"></div>
+										<?php
+										}
+										?>
+					              	</div>
+
+					              	<div class="row mt-3" id="presupuesto" style="display:none">
+					              		<label class="col-12 col-md-2 col-form-label fw-semibold">Rubro Pspto</label>
+						                <div class="col-12 col-md-4">
+						                	<?php
+						                	//$sqlC="SELECT plan_id, plan_descripcion, plan_categoria, , plan_periodo1, plan_periodo2 FROM coproxxi_planpresupuestal WHERE entidad_id='".$_SESSION['entidad_id']."' and (plan_periodo1>='".$period."' and plan_periodo2<='".$period2."') and plan_tipo='E' and plan_tipoP='1' and plan_estado='1' and plan_categoria!='3' order by CAST(plan_codi AS CHAR)";
+						                	$sqlC="SELECT plan_id, plan_descripcion, plan_categoria, plan_periodo1, plan_periodo2 FROM coproxxi_planpresupuestal WHERE entidad_id='".$_SESSION['entidad_id']."' and plan_tipo='E' and plan_tipoP='1' and plan_estado='1' and plan_categoria!='3' ORDER BY CAST(plan_codi AS CHAR)";
+											//echo $sqlC;
+											?>
+											<select name="catS" id="catS" class="form-select" onChange="buscarCuentaPr(value)">
+					    						<option value="">Seleccionar</option>
+							                    <?php									
+												$resultC=$db->ejecutar($sqlC);
+												$esp='';
+												while($filaC=$db->fetch_array($resultC))
+												{				
+												  
+												  	$mes1=substr($filaC['plan_periodo1'], 0, 2);
+											    	$ano1=substr($filaC['plan_periodo1'], 2, 5);
+
+											    	$mes2=substr($filaC['plan_periodo2'], 0, 2);
+											    	$ano2=substr($filaC['plan_periodo2'], 2, 5);
+
+											    	if($anoA.'-'.$mesA.'-01'>= $ano1.'-'.$mes1.'-01' and $anoA.'-'.$mesA.'-31'<=$ano2.'-'.$mes2.'-31')
+											    	{
+													  	if ($filaC['plan_categoria']==1) 
+													  	{
+															$color='style="background-color:#CCC"';
+															$filaC['plan_id']='';
+														} 
+														else 
+														{
+															$color='style="background-color:#FFFFFF"';
+															$filaC['plan_id']=$filaC['plan_id'];
+														}
+													  	?>
+								                  		<option value="<?php echo $filaC['plan_id']; ?>" <?php echo $selected; ?> <?php echo $color; ?>><?php echo $filaC['plan_descripcion']; ?></option>
+							                  		<?php
+								                  	}
+												}
+											  ?>
+							                </select>	                
+						              	</div>
+						              	<div class="col-12 col-md-4" id="cuentaPres">
+						                </div>
+					              	</div>
+									<?php
+									if(/*$numPR1!='' and $numPR1!='0'*/ $existePP!='0')
+									{	
+									?>
+						              	<script type="text/javascript" language="javascript">
+						          			cont(1, 0);
+						          		</script>
+									<?php
+									}
+									?>
+					              	<div class="row mt-3" id="contabilidad" style="display:none">
+					              		<label class="col-12 col-md-2 col-form-label fw-semibold">Cuenta</label>
+						                <div class="col-12 col-md-10 row" id="contable1">
+						              	</div>
+					              	</div>
+						            <?php
+						            if($_REQUEST['docc_codi']=='RE' or $_REQUEST['docc_codi']=='LG')
+						            {
+						            ?>
+							            <div class="row mt-3" id="vertercero" style="display:none">
+							            	<label class="col-12 col-md-2 col-form-label fw-semibold">Tercero</label>
+							                <div class="col-12 col-md-4 d-flex align-items-center">
+							                	<input type="hidden" name="" id="terceroh" onKeyPress="return tabular(event,this)">
+								                <input type="text" name="tercero" id="tercero" class="form-control" autocomplete="off" onKeyPress="return tabular(event,this)">
+									            <!-- <img id="at" src="imagenes/bot_mas.jpg" onClick="agregarTercero('tercero')" title="Adicionar Tercero" style="cursor:pointer"> -->
+						                        <i type="button" class="bi bi-plus-circle text-primary fs-5 mx-3" onClick="agregarTercero('tercero')" title="Adicionar Tercero"></i>
+							              	</div>
+							              	<div class="col-12 col-md-6" id="saldoT">
+				                            </div>
+						              	</div>
+						            <?php
+						        	}
+						            ?>
+
+					              	<div class="row mt-3" id="vercentro" style="display:none">
+					              		<label class="col-12 col-md-2 col-form-label fw-semibold">Centro de Costos</label>
+						                <div class="col-12 col-md-4" id="campocentro">	                
+						              	</div>
+						              	<div class="col-12 col-md-6" id="saldoCentro">
+						              	</div>
+					              	</div>
+
+					              	<div class="row mt-3">
+					              		<label class="col-12 col-md-2 col-form-label fw-semibold">Valor Compra</label>
+					                	<div class="col-12 col-md-6">
+					                		<div class="row">
+					                			<div class="col-12 col-md-4">
+								                	<input type="text" name="valor" id="valor" maxlength="12" class="form-control" autocomplete="off" value="" style="text-align:right" onkeypress="return soloNumeros2(event,this)">
+								                </div>
+								              	<?php
+								              	//Verificar IVA mayor de Costo o Gasto
+								              	$sqlIG="SELECT formaPago FROM coproxxi_contaautomatica WHERE entidad_id='".$_SESSION['entidad_id']."' and formaPago='7' and cuentaConta_codigo='1'";
+												$resultIG=$db->ejecutar($sqlIG);
+												$numIG=$db->num_rows($resultIG);
+												//Fin Verificar Iva a Gasto
+												if($numIG!='0')
+												{	              	
+								              	?>
+								              		<div class="col-12 col-md-8">
+								              			<div class="row">
+										              		<label class="col-12 col-md-6 col-form-label fw-semibold">IVA Incluido</label>
+										              		<div class="col-12 col-md-6">
+										              			<input name="iva" type="text" class="form-control" id="iva" maxlength="12" autocomplete="off" value="" style="text-align:right" onkeypress="return soloNumeros2(event,this)">
+								                			</div>
+								                		</div>
+								                	</div>
+								                <?php
+								              	}
+								              	//Fin Verificar IVA mayor de Costo o Gasto
+								                ?>
+									        </div>
+							            </div>
+						                <div class="col-12 col-md-4 d-flex justify-content-center justify-content-md-start align-items-center mt-3 mt-md-0" id="normal">
+						                	<div class="row">
+						                		<div id="datosCXP">
+						                		</div>
+						                		<div class="col-12 col-md-2 d-flex justify-content-center justify-content-md-start align-items-center mt-3 mt-md-0">
+						                			<div class="form-check form-check-inline">
+								                  		<input name="adicionarP" id="adicionarP" type="radio" onclick="return valida(this.form)" value="D" src="imagenes/boton_debito.png" title="Pulse Aqui para Enviar" class="form-check-input">
+								                  		<label class="form-check-label">Aplicar</label>
+							                  		</div>
+							                  		<?php
+							                		//if($_REQUEST['docc_codi']!='DS')
+							                		//{
+							                		?>
+							                  		<div id="seleccionarPartida">
+								                    	<!-- <img id="at" src="imagenes/bot_mas.jpg" height="11" width="20" onclick="selPartida(1)" title="Aplicar Credito" style="cursor:pointer"> -->
+								                    	<i type="button" class="bi bi-plus-circle text-primary fs-5 mx-3" onclick="selPartida(1)" title="Aplicar Crédito"></i>
+								                    </div>
+								                    <?php
+							                		//}
+							                		?>
+						                		</div>
+					                		</div>
+					                  	</div>
+						            </div>
+						            <?php
+						            //echo $_REQUEST['norma'];
+						            if($_REQUEST['norma']=='' or $_REQUEST['norma']=='0')
+						            {
+						            	$norma='';
+						            }
+						            else
+						            {
+						            	$norma='1';
+						            }
+
+					              	//Selecciona Iva Descontable
+									$sqlIm="SELECT retencion_id, concepto_retencion, cuenta_retencion, cuenta_retencionC, tarifa_retencion FROM coproxxi_retenciones WHERE entidad_id='".$_SESSION['entidad_id']."' and tipo_retencion='1' ORDER BY retencion_id";
+									//echo $sqlIm;
+									$resultIm=$db->ejecutar($sqlIm);
+									$numIm=$db->num_rows($resultIm);
+									//echo $numIm;
+									if($numIm!='0' and $_REQUEST['docc_codi']!='DS' and $_REQUEST['docc_codi']!='ADS')
+									{
+									?>   
+										<div class="row mt-3">
+											<label class="col-12 col-md-2 col-form-label fw-semibold">IVA Descontable</label>
+						                	<div class="col-12 col-md-3">
+							                	<select name="impuesto" id="impuesto" class="form-select" onChange="seleccionarIva(value)" onKeyPress="return tabular(event,this)">
+							                    	<option value="">Seleccione</option>
+													<?php
+													while($filaRE=$db->fetch_array($resultIm))
+													{                           
+													?>
+								                        <option value="<?php echo $filaRE['retencion_id'].'-'.$filaRE['tarifa_retencion'].'-'.$filaRE['cuenta_retencion'].'-'.$filaRE['cuenta_retencionC'];?>-1-<?php echo $filaRE['concepto_retencion'];?>" <?php echo $selected; ?>><?php echo $filaRE['concepto_retencion'];?>                  	
+								                        </option>
+													<?php
+													}
+													?>
+							                    </select>
+							                </div>
+						                    <div class="col-12 col-md-7 row" id="espacioIva" style="display:none">
+							                    <label class="col-12 col-md-2 col-form-label fw-semibold">Valor</label>
+							                    <div class="col-12 col-md-3">
+							                    	<input type="text" name="valorIMP" id="valorIMP" class="form-control" maxlength="12" autocomplete="off" onkeypress="return soloNumeros2(event,this)" style="text-align:right">
+							                    </div>
+							                    <div class="col-12 col-md-2 d-flex justify-content-center justify-content-md-start align-items-center mt-3 mt-md-0">
+							                    	<div class="form-check form-check-inline">
+								                    	<input type="radio" name="puesto" class="form-check-input" id="puesto" value="1" onClick="validarBase()" title="Pulse Aqui para Enviar IVA Descontable">
+								                    	<label class="form-check-label">Aplicar</label>
+								                    </div>
+							                    </div>
+						                  	</div>
+						                </div>
+									<?php
+									}
+									//Fin Selecciona Iva Descontable
+
+									//Selecciona las Retenciones 
+									//$sqlRET="SELECT retencion_id, concepto_retencion, tarifa_retencion, base_retencion, cuenta_retencion FROM coproxxi_retenciones WHERE entidad_id='".$_SESSION['entidad_id']."' and tipo_retencion='2' ORDER BY retencion_id";
+
+									//Ajustes en Retenciones, Mod. 22/02/2023
+									$sqlRET="SELECT plan_codi, plan_desc, plan_retporcentaje FROM coproxxi_planctas WHERE entidad_id='".$_SESSION['entidad_id']."' and plan_tipo='A' and plan_retencion='1' and plan_niif='".$norma."' ORDER BY CAST(plan_codi AS CHAR)";
+									//echo $sqlRET;
+									$resultRET=$db->ejecutar($sqlRET);
+									$numRET=$db->num_rows($resultRET);
+									if($numRET!='0')
+									{
+									?>
+										<div class="row mt-3">
+											<label class="col-12 col-md-2 col-form-label fw-semibold">Retenciones</label>
+											<div class="col-12 col-md-3">
+							                  	<select name="retencion" id="retencion" class="form-select" onChange="seleccionarRetencion(value)" onKeyPress="return tabular(event,this)">
+							                      	<option value="">Seleccione</option>
+							                      	<?php								
+													while($filaRET=$db->fetch_array($resultRET))
+													{
+													?>
+							        					<!--<option value="<?php echo $filaRET['retencion_id'].'-'.$filaRET['tarifa_retencion'].'-'.$filaRET['base_retencion'].'-'.$filaRET['cuenta_retencion'].'-'.$filaRET['concepto_retencion'];?>" <?php echo $selected; ?>><?php echo $filaRET['concepto_retencion'];?></option>-->
+							        					<option value="<?php echo $filaRET['plan_codi'].'-'.$filaRET['plan_retporcentaje'].'-0.00-'.$filaRET['plan_codi'].'-'.$filaRET['plan_desc'];?>" <?php echo $selected; ?>><?php echo $filaRET['plan_desc'];?></option>
+
+							        				<?php
+													}
+													?>
+							                    </select>
+							                </div>
+						                  	<div class="col-12 col-md-7 row" id="espacioRetencion" style="display:none">
+						                  		<?php
+							                    /*if($_REQUEST['docc_codi']=='DS')
+							                    {
+							                    	$disabledR="disabled";
+							                    }*/
+							                    ?>
+							                    <label class="col-12 col-md-2 col-form-label fw-semibold">Base</label>
+							                    <div class="col-12 col-md-3">
+							                    	<input type="text" name="valorrt" id="valorrt" maxlength="12" class="form-control" autocomplete="off" onBlur="calcularRetencion(value)" onkeypress="return soloNumeros2(event,this)" style="text-align:right" title="Enter para Calcular Valor" <?php echo $disabledR ?>>                   
+							                    </div>
+							                    <label class="col-12 col-md-2 col-form-label fw-semibold">Valor</label>
+							                    <div class="col-12 col-md-3">
+							                    	<input type="text" name="valorRTF" id="valorRTF" maxlength="12" class="form-control" autocomplete="off" onkeypress="return soloNumeros2(event,this)" style="text-align:right" <?php echo $disabledR ?>>
+												</div>
+												<?php
+							                    //if($_REQUEST['valorRTF']!='0')
+							                    //{
+							                    ?>
+					                      		<div class="col-12 col-md-2 my-auto" id="normalRT">
+						                      		<div class="d-flex justify-content-center justify-content-md-start align-items-center mt-3 mt-md-0">
+							                      		<div class="form-check form-check-inline">
+								                  			<input type="radio" name="puestort" id="puestort" value="C" onClick="validarBase()" title="Pulse Aqui para Enviar" class="form-check-input">
+								                  			<label class="form-check-label">Aplicar</label>
+								                  		</div>
+							                  			<?php
+									                    //if($_REQUEST['docc_codi']!='DS')
+									                    //{
+									                    ?>
+							                  				<!-- <img id="at" src="imagenes/bot_mas.jpg" height="11" width="20" onClick="selPartidaRet(1)" title="Aplicar D�bito" style="cursor:pointer"> -->
+							                  				<i type="button" class="bi bi-plus-circle text-primary fs-5" onClick="selPartidaRet(1)" title="Aplicar Débito"></i>
+							                  			<?php
+							                  			//}
+							                  			?>
+						                  			</div>
+						                  		</div>
+						                      	<div class="col-12 col-md-2 justify-content-center justify-content-md-start align-items-center mt-3 mt-md-0" id="debcreRet" style="display:none">
+						                     		<div class="form-check form-check-inline">
+							                     		<input type="radio" name="puestort" class="form-check-input" id="puestort" value="D" onClick="validarBase()" title="Pulse Aqui para Enviar Débito">
+							                     		<label class="form-check-label">Db</label>
+							                     	</div>
+							                     	<!-- <img id="at" src="imagenes/bot_menos.jpg" height="11" width="20" onClick="selPartidaRet(0)" title="Aplicar Cr�dito" style="cursor:pointer"> -->
+							                     	<i type="button" class="bi bi-dash-circle text-primary fs-5 mx-3" onClick="selPartidaRet(0)" title="Aplicar Crédito"></i>
+						                      	</div>
+							                    <?php
+												//}
+												?>
+											</div>
+										</div>
+					              	<?php
+					            	}
+					            	//Fin Selecciona las Retenciones
+									?>
+						          	<div class="row mt-3">
+										<label class="col-12 col-md-2 col-form-label fw-semibold">Cuenta Por Pagar</label>
+										<div class="col-12 col-md-3">
+							      			<?php
+							      			//Seleccionar Cuenta por Pagar
+							      			$sqlCP="SELECT plan_codi, plan_desc FROM coproxxi_contaautomatica, coproxxi_planctas WHERE coproxxi_contaautomatica.entidad_id='".$_SESSION['entidad_id']."' and coproxxi_planctas.entidad_id=coproxxi_contaautomatica.entidad_id and  cuentaConta_codigo=plan_codi and plan_niif='".$norma."' and ".$formaPPa." GROUP BY plan_codi ORDER BY CAST(plan_codi AS CHAR)";
+							      			//echo $sqlCP;
+							      			$resultCP=$db->ejecutar($sqlCP);
+							      			$numCP=$db->num_rows($resultCP);
+							      			if($numCP!='')
+							      			{
+							      			?>
+							      				<select name="cuentaPA" id="cuentaPA" class="form-select" onchange="seleccionarCuentaP(value)">
+													<option value="">Seleccione</option>
+													<?php
+													while($filaPA=$db->fetch_array($resultCP))
+													{
+													?>
+														<option value="<?php echo $filaPA['plan_codi'];?>"><?php echo $filaPA['plan_desc'];?></option>
+													<?php
+													}
+													?>
+												</select>
+							      			<?php
+							      			}
+							      			//Fin Seleccionar Cuenta por Pagar
+							      			?>
+							      		</div>
+						      			<div class="col-12 col-md-7 row align-items-center" id="valorCXP" style="display:none">
+						      			</div>
+						      		</div>
+						          	<?php
+					      			if($_REQUEST['docc_codi']=='RE' or $_REQUEST['docc_codi']=='LG')
+					      			{
+					      			?>
+						      			<div class="row mt-3">
+    <div class="col-12 col-md-2 col-form-label fw-semibold">Beneficiario</div>
+    <div class="col-12 col-md-4">
+        <div class="d-flex flex-row align-items-center">
+            <input type="text" name="beneficiario" id="beneficiario" 
+                   class="form-control" autocomplete="off" 
+                   onKeyUp="consultarBeneficiario()" 
+                   onKeyPress="return tabular(event,this)" 
+                   value="<?php echo $beneficiario ?>">
+            
+            <i type="button" class="bi bi-plus-circle text-primary fs-5 mx-3" 
+               onclick="agregarBeneficiario()" title="Adicionar Beneficiario"></i>
+            
+            <input name="elBen" id="elBen" type="text" 
+                   style="width:0; height:0; background-color:transparent; border:0" 
+                   class="cajas" onKeyPress="return tabular(event,this)">
+        </div>
+        
+        <!-- Contenedor para mostrar los resultados -->
+        <div id="resultadoBeneficiario" class="mt-2"></div>
+    </div>
+</div>
+
+<!-- Agrega estos campos ocultos o visibles seg�n necesites -->
+<input type="hidden" id="idBeneficiario" name="idBeneficiario">
+<input type="hidden" id="documentoBeneficiario" name="documentoBeneficiario">
+					      			<?php
+					      			}
+					      			?>	 
+
+						          	<!--Cuenta por Pagar-->
+
+						          	<!-- Datos para Documento Soporte -->
+						          	<?php
+						          	/*if($_REQUEST['docc_codi']=='DS')
+						          	{
+						          	?>
+						          	<table width="100%" border="0" class="cuerpo" align="center" cellpadding="1" cellspacing="0">
+						          		<?php
+						          		//Seleccionar Parametros Documentoo Anterior
+										$sqlPD="SELECT referencia_otros, referencia_consignacion,  entidadFin_id FROM coproxxi_detallereciboca WHERE entidad_id='".$_SESSION['entidad_id']."' and tipo_reciboca='".$_REQUEST['docc_codi']."' ORDER BY recibo_id DESC LIMIT 1";
+										//echo $sqlPD;
+										$resultPD=$db->ejecutar($sqlPD);
+										$filaPD=$db->fetch_array($resultPD);
+										//Fin Seleccionar Parametros Documento Anterior
+						          		?>
+					                    <tr>
+					                    	<td class="Est" width="260">
+					                         	Tipo de Operaci&oacute;n:
+					                            <select name="to" id="to" class="cajas-2" style="width:120px">
+					                                <?php
+													$sqlTP="SELECT parametro_id, descripcion FROM coproxxi_parametrosFacturaE WHERE tipo='1'";
+													$resultTP=$db->ejecutar($sqlTP);
+													while($filaTP=$db->fetch_array($resultTP))
+													{
+														if($filaTP['parametro_id']==$filaPD['referencia_otros'])
+														{
+															$selectedTO="selected";
+														}
+														else
+														{
+															$selectedTO="";
+														}
+														?>
+					                                    <option value="<?php echo $filaTP['parametro_id'];?>" <?php echo $selectedTO;?>><?php echo utf8_decode($filaTP['descripcion']);?></option>
+					                                    <?php
+													}
+													?>
+					                            </select>
+					                         </td>
+
+					                         <td class="Est" width="260">
+					                         	M&eacute;todo de Pago:
+					                            <select name="mpa" id="mpa" class="cajas-2" style="width:130px">
+					                                <?php
+													$sqlMPA="SELECT parametro_id, descripcion FROM coproxxi_parametrosFacturaE WHERE tipo='2'";
+													$resultMPA=$db->ejecutar($sqlMPA);
+													while($filaMPA=$db->fetch_array($resultMPA))
+													{
+														if($filaMPA['parametro_id']==$filaPD['referencia_consignacion'])
+														{
+															$selectedMPA="selected";
+														}
+														else
+														{
+															$selectedMPA="";
+														}
+														?>
+					                                    <option value="<?php echo $filaMPA['parametro_id'];?>" <?php echo $selectedMPA;?>><?php echo utf8_decode($filaMPA['descripcion']);?></option>
+					                                    <?php
+													}
+													?>
+					                            </select>
+					                         </td>
+					                         <td class="Est" width="260">
+					                         	Medio de Pago:
+					                            <select name="mdp" id="mdp" class="cajas-2" style="width:140px">
+					                               	<?php
+													$sqlMD="SELECT parametro_id, descripcion FROM coproxxi_parametrosFacturaE WHERE tipo='3'";
+													$resultMD=$db->ejecutar($sqlMD);
+													while($filaMD=$db->fetch_array($resultMD))
+													{
+														if($filaMD['parametro_id']==$filaPD['entidadFin_id'])
+														{
+															$selectedMD="selected";
+														}
+														else
+														{
+															$selectedMD="";
+														}
+														?>
+					                                    <option value="<?php echo $filaMD['parametro_id'];?>" <?php echo $selectedMD;?>><?php echo utf8_decode($filaMD['descripcion']);?></option>
+					                                    <?php
+													}
+													?>
+					                            </select>
+					                         </td>
+					                    </tr>
+					                </table>
+						          	<?php
+						          	}*/
+						          	?>
+						          	<!-- Fin Datos para Documento Soporte -->
+
+						          	<div class="table-responsive my-3" id="grillaMov">
+						          		<table class="table table-bordered tabla-movimientos">
+								          	<?php
+								          	if($_REQUEST["docc_codi"]=="RE" or $_REQUEST["docc_codi"]=="LG")
+											{
+												$factura="<th width='10%'>Fecha Pago/N° Fact.</th>";
+												$width = "20%";
+											}
+											else
+											{
+												$factura="";
+												$width = "30%";
+											}
+								          	?>
+							              	<tr>
+								              	<?php echo $factura ?>
+								                <th width="10%">Cuenta</th>
+								                <th width="10%">Tercero</th>
+								                <?php
+												//Verificar si existe parametrizacion de Centro de Costos, Mod. 19/04/2017
+												$sqlCC="SELECT centrocostos_id coproxxi_centrocostos FROM coproxxi_centrocostos WHERE entidad_id='".$_SESSION['entidad_id']."'";
+												$resultCC=$db->ejecutar($sqlCC);
+												$numCC=$db->num_rows($resultCC);
+												//Fin Verificar si existe parametrizacion de Centro de Costos, Mod. 19/04/2017							  
+												if($numCC!='0')
+												{
+												?>
+								                  	<th width="5%"><span title="Centro de Costos">C.C</span></th>                               
+								                	<?php
+											  	}
+											  	?> 
+							                  	<th width="<?php echo $width ?>">Detalle</th>
+							                  	<th width="15%">Valor</th> 
+							                  	<th width="5%"><span title="Débito/Crédito">D/C</span></th> 
+							                  	<th width="10%">Base Retefuente</th> 
+							                  	<?php
+											  	//Verificar si existe parametrización de Iva, Mod. 19/04/2017
+												$sqlIG="SELECT cuentaConta_codigo FROM coproxxi_contaautomatica WHERE entidad_id='".$_SESSION['entidad_id']."' and formaPago='7'";
+												$resultIG=$db->ejecutar($sqlIG);
+												$numIG=$db->num_rows($resultIG);
+												$filaIG=$db->fetch_array($resultIG);
+											  	//Fin Verificar si existe parametrización de Iva, Mod. 19/04/2017
+
+												if($filaIG['cuentaConta_codigo']=='1')
+												{
+												?>                              
+								                  	<th width="10%">Iva Incluido</th>
+							                  	<?php
+											  	}
+											  	?>                                                              
+								                <th width="5%"><span title="Eliminar">El</span></th> 
+							            	</tr>
+						         		</table>
+
+						         		<div id="grillaMovimientos">
+						         		</div>
+
+						      		</div>
+
+							      	<div id="adicion">
+							      		<div class="alert alert-danger text-center mx-auto w-25">
+							      			Debe Adicionar Movimientos
+							      		</div>
+							      	</div>
+
+							      	<div class="d-flex flex-column flex-md-row justify-content-between align-items-center gap-3 gap-sm-0 mt-3">
+    									<div class="d-flex flex-grow-1 justify-content-center">
+								          	<div id="grabando" style="display:none">
+									            <?php
+								        	  	$sql="SELECT * FROM coproxxi_usuarios WHERE coproxxi_usuario_id='".$_SESSION['usuario_id']."' and perfil_id='1'";
+												$result=$db->ejecutar($sql);
+												$nunm=$db->num_rows($result);
+												if($nunm==1)
+												{
+												?>
+													<button type="button" class="btn-first" onclick="document.getElementById('salvar').click()">grabar</button>
+													<input name="guardar" type="image" id="salvar" src="imagenes/bot_grabar1.png" style="display:none">
+												<?php
+												}
+												else
+												{
+													$sql="SELECT * FROM coproxxi_usuariomodulo WHERE entidad_id='".$_SESSION['entidad_id']."' and usuario_id='".$_SESSION['usuario_id']."' and modulo_id='5'";
+													$result=$db->ejecutar($sql);
+													$num=$db->num_rows($result);
+													if($num!=0)
+													{							
+														$fila=$db->fetch_array($result);
+
+														if($act=='A' or $act=='C')
+														{
+															if($fila["nivel_id"]==1 or $fila["nivel_id"]==2 or $fila["nivel_id"]==3)
+															{
+															?>
+																<button type="button" class="btn-first" onclick="document.getElementById('salvar').click()">grabar</button>
+																<input name="guardar" type="image" id="salvar" src="imagenes/bot_grabar1.png" style="display:none">
+															<?php
+															}
+															else
+															{
+															?>
+																<button type="button" class="btn-first" onclick="document.getElementById('grabar').click()">grabar</button>
+							                  					<input type="button" id="grabar" onClick="alert('Usted no tiene permisos para realizar esta acción!!'); return false();" style="display:none">
+							                				<?php
+															}
+														}
+														if($act=='M')
+														{
+															if($fila["nivel_id"]==1 or $fila["nivel_id"]==2)
+															{
+															?>
+																<button type="button" class="btn-first" onclick="document.getElementById('salvar').click()">grabar</button>
+																<input name="guardar" type="image" id="salvar" src="imagenes/bot_grabar1.png" style="display:none">
+															<?php
+															}
+															else
+															{
+															?>
+																<button type="button" class="btn-first" onclick="document.getElementById('grabar').click()">grabar</button>
+							                  					<input type="button" id="grabar" onClick="alert('Usted no tiene permisos para realizar esta acción!!'); return false();" style="display:none">
+							                				<?php
+															}
+														}
+													}
+													else
+													{
+													?>
+														<button type="button" class="btn-first" onclick="document.getElementById('grabar').click()">grabar</button>
+														<input type="button" id="grabar" onClick="alert('Usted no tiene permisos para realizar esta acción!!'); return false();" style="display:none">
+													<?php
+													}
+												}	
+												?>
+											</div>
+										</div>
+										<a href="movimientosCP.php?act=busqued&docc_codi=<?php echo $_REQUEST['docc_codi'];?>&nodoc=<?php echo $_REQUEST['nodoc'];?>&tp=<?php echo $_REQUEST['tipoD'];?>" class="btn-first">
+											Atras
+										</a>
+									</div>
+	          					</form>
+			        		<?php
+			        	  	}
+				          	else
+				          	{
+				          	?>
+				          		<div class="row align-items-center">
+				          			<div class="col-12 col-md-4 offset-md-4 text-center mb-3 mb-md-0">
+							          	<div class="alert alert-danger">
+											No se puede Modificar el Documento, su fecha es diferente a la del periodo en proceso...
+						                </div>
+						            </div>
+						            <div class="col-12 col-md-4 d-flex justify-content-center justify-content-md-end">
+						            	<a href="movimientosCP.php?act=busqued&docc_codi=<?php echo $_REQUEST['docc_codi'];?>&nodoc=<?php echo $_REQUEST['nodoc'];?>&tp=<?php echo $_REQUEST['tipoD'];?>" class="btn-first">
+											Atras
+										</a>
+						            </div>
+						        </div>
+			                <?php
+				          	}
+			        	}
+			        	else
+			        	{
+		        		?>
+			        		<div class="row align-items-center">
+			          			<div class="col-12 col-md-4 offset-md-4 text-center mb-3 mb-md-0">
+						          	<div class="alert alert-danger">
+										Debe parametrizar las Cuentas Contables utilizadas en las Cuentas por Pagar...
+									</div>
+					            </div>
+					            <div class="col-12 col-md-4 d-flex justify-content-center justify-content-md-end">
+					            	<a href="movimientosCP.php?act=busqued&docc_codi=<?php echo $_REQUEST['docc_codi'];?>&nodoc=<?php echo $_REQUEST['nodoc'];?>&tp=<?php echo $_REQUEST['tipoD'];?>" class="btn-first">
+										Atras
+									</a>
+					            </div>
+			            	</div>	
+		        		<?php
+			        	}
+		      		}
+		      		else
+		      		{
+		  			?>
+		      			<div class="row align-items-center">
+		          			<div class="col-12 col-md-4 offset-md-4 text-center mb-3 mb-md-0">
+					          	<div class="alert alert-danger">
+									No ha Parametrizado la Impresión del Documento...
+								</div>
+				            </div>
+				            <div class="col-12 col-md-4 d-flex justify-content-center justify-content-md-end">
+				            	<a href="movimientosCP.php?act=busqued&docc_codi=<?php echo $_REQUEST['docc_codi'];?>&nodoc=<?php echo $_REQUEST['nodoc'];?>&tp=<?php echo $_REQUEST['tipoD'];?>" class="btn-first">
+									Atras
+								</a>
+				            </div>
+		            	</div>
+		            <?php 
+		      		}
+		      	}
+		      	else
+		      	{
+		  		?>
+		      		<div class="row align-items-center">
+	          			<div class="col-12 col-md-4 offset-md-4 text-center mb-3 mb-md-0">
+				          	<div class="alert alert-danger">
+								Debe Inicializar el Documento y Parametrizar la Impresión del mismo...
+							</div>
+			            </div>
+			            <div class="col-12 col-md-4 d-flex justify-content-center justify-content-md-end">
+			            	<a href="movimientosCP.php?act=busqued&docc_codi=<?php echo $_REQUEST['docc_codi'];?>&nodoc=<?php echo $_REQUEST['nodoc'];?>&tp=<?php echo $_REQUEST['tipoD'];?>" class="btn-first">
+								Atras
+							</a>
+			            </div>
+			        </div>
+		        <?php 
+		      	}
+      		}
+      	}
+      	?>
+
+    </div>
+
+    <?php include("footer.php") ?>
+
+</body>
+
+</html>
